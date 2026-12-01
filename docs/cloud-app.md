@@ -55,13 +55,7 @@ shef.cowork свои функции без правки сервера shef.cowo
 | `POST`, строка `1763200000.` + тело выше | `46bad632c0c0100157108cdf3d73b78fc1c8d44457e855cba9ef56aec4bdfd11` |
 | `GET` манифеста, строка `1763200000.` | `bc1060a03aef22b3f21756df0a9c171f5ba6208db0697e7a19145ed61e5692b7` |
 
-Проверить `GET` руками:
-
-```bash
-KEY='<ключ подключения>'; MEMBER='<member_id портала>'; TS=$(date +%s)
-SIG=$(printf '%s.' "$TS" | openssl dgst -sha256 -hmac "$KEY" | sed 's/^.* //')
-curl -s -H "X-Shef-Ts: $TS" -H "X-Shef-Member: $MEMBER" -H "X-Shef-Signature: $SIG" https://app.example.com/api/mcp/manifest
-```
+Обе подписи и точные байты тестового вызова проверяются без портала командой `npm test` из корня репозитория.
 
 ### Порядок проверки в приложении
 
@@ -74,21 +68,17 @@ curl -s -H "X-Shef-Ts: $TS" -H "X-Shef-Member: $MEMBER" -H "X-Shef-Signature: $S
    записи подошедшего ключа — иначе `401`; нет `tool`, `nonce` или `who` — `400`; `nonce` встречался за 10 минут — `409`.
 5. Только теперь доверять `who` и выполнять. До проверки подписи тело разбирать нельзя ни для чего.
 
-Тело вызова — не больше 64 КБ. Образец проверки подписи на Node (без зависимостей):
+Тело вызова — не больше 64 КБ. Сервер приложения ограничивает размер тела до чтения JSON. [Пример проверки подписи](../examples/cloud-app/verify.mjs) принимает исходные байты тела. Он выполняет шаги 2 и 3 для одного ключа. Привязку к установке, одноразовый номер и права проверяет обработчик вызова.
 
-```js
-import { createHmac, timingSafeEqual } from 'node:crypto'
+## Подключение приложения на B24 UI и JS SDK
 
-/** raw — тело запроса строкой как пришло; вернуть 'ok' или причину отказа. */
-export function verifyShef(headers, raw, key, nowSec = Math.floor(Date.now() / 1000)) {
-  const ts = String(headers['x-shef-ts'] ?? '')
-  const got = String(headers['x-shef-signature'] ?? '')
-  const want = createHmac('sha256', key).update(`${ts}.${raw}`).digest('hex')
-  if (got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) return 'bad_signature'
-  if (!/^\d{9,12}$/.test(ts) || Math.abs(nowSec - Number(ts)) > 300) return 'stale_ts'
-  return 'ok'
-}
-```
+Официальные руководства по интерфейсу и контексту приложения: [B24 UI](https://bitrix24.github.io/b24ui/) и [B24 JS SDK](https://bitrix24.github.io/b24jssdk/).
+
+1. В интерфейсе B24 UI откройте настройки приложения внутри Битрикс24. Через JS SDK получите контекст текущего пользователя. Сервер приложения проверяет его через REST портала и разрешает управление ключом после проверки `user.admin`. Сохраните привязку к установке при авторизации приложения.
+2. На существующем сервере приложения откройте два HTTPS-маршрута, описанные ниже. Ключ подписи и OAuth-токены храните на сервере. В интерфейсе покажите администратору адрес и однократно выданный ключ для подключения.
+3. Для каждого вызова проверьте подписанный контекст и атомарно зарезервируйте nonce для этой установки на 10 минут. Проверьте аргументы по схеме выбранного инструмента. Используйте OAuth-доступ сотрудника из `who.user_id` на подтверждённой установке. При отсутствии доступа верните отказ. Для чтения проверьте видимость объекта, для записи — право изменить его. Подтверждение в shef.cowork дополняет эти проверки.
+4. В настройках shef.cowork добавьте приложение и нажмите «Проверить». Для приёмки выберите доступную тестовую запись, проверьте чтение, отмену и подтверждение записи, затем повторите с сотрудником с правом только на чтение. При отмене запись должна остаться прежней.
+5. Публичный MCP документации B24 помогает разработчику найти описание REST-метода. Для вызова на портале нужен авторизованный контекст сотрудника. Адрес публичной документации и ключи провайдеров моделей в настройку облачного приложения не входят.
 
 ## Манифест: `GET <адрес>/api/mcp/manifest`
 
@@ -103,7 +93,22 @@ export function verifyShef(headers, raw, key, nowSec = Math.floor(Date.now() / 1
       "title": "Созвоны карточки",
       "description": "Ближайшие созвоны сделки или лида: время, тема, участники. Не больше 50 записей.",
       "kind": "read",
-      "input": { "type": "object", "properties": { "dealId": { "type": "integer", "minimum": 1 } } }
+      "input": { "type": "object", "properties": { "dealId": { "type": "integer", "minimum": 1 } }, "required": ["dealId"], "additionalProperties": false }
+    },
+    {
+      "name": "call_create",
+      "title": "Создать созвон",
+      "description": "Создаёт созвон с указанной темой для сделки, которую сотрудник может изменить.",
+      "kind": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "dealId": { "type": "integer", "minimum": 1 },
+          "topic": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "required": ["dealId", "topic"],
+        "additionalProperties": false
+      }
     }
   ]
 }
@@ -124,7 +129,7 @@ export function verifyShef(headers, raw, key, nowSec = Math.floor(Date.now() / 1
 
 ## Вызов: `POST <адрес>/api/mcp/call`
 
-Ответ всегда `200`:
+После успешной проверки запроса обработчик инструмента отвечает HTTP `200`. Ошибки проверки самого запроса возвращают HTTP-коды из раздела «Порядок проверки».
 
 - успех — `{"content": [{"type": "text", "text": "…"}]}`;
 - отказ инструмента — `{"isError": true, "content": [{"type": "text", "text": "…"}], "_meta": {"code": "…"}}`.

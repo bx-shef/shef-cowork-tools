@@ -7,18 +7,29 @@ import { forbiddenKeys } from '../../../tools/manifest-check.mjs'
 const doc = readFileSync(new URL('../../../docs/cloud-app.md', import.meta.url), 'utf8')
 const key = doc.match(/Контрольные значения: ключ `([^`]+)`/)[1]
 const raw = Buffer.from(doc.match(/```\n(\{"tool":.*\})\n```/)[1])
-const ts = JSON.parse(raw).ts
+const { ts, who } = JSON.parse(raw)
+const keyOf = (member, domain) => member === who.member_id && domain === who.host ? key : null
 
 for (const [method, body] of [['GET', Buffer.alloc(0)], ['POST', raw]]) {
   test(method + ' — опубликованный контрольный вектор', () => {
     const row = doc.split('\n').find(line => line.startsWith('| `' + method + '`'))
     const signature = row.match(/`([a-f0-9]{64})`/)[1]
-    const headers = { 'x-shef-ts': String(ts), 'x-shef-signature': signature }
-    assert.equal(verifySignature(headers, body, key, ts + 300), true)
-    assert.equal(verifySignature(headers, body, key, ts + 301), false)
-    assert.equal(verifySignature(headers, body, key, ts - 301), false)
-    assert.equal(verifySignature(headers, Buffer.concat([body, Buffer.from('\n')]), key, ts), false)
-    assert.equal(verifySignature({ ...headers, 'x-shef-signature': 'я'.repeat(64) }, body, key, ts), false)
+    const headers = {
+      'x-shef-proto': '2',
+      'x-shef-member': who.member_id,
+      'x-shef-domain': who.host,
+      'x-shef-ts': String(ts),
+      'x-shef-signature': signature,
+    }
+    assert.equal(verifySignature(headers, body, keyOf, ts + 300), true)
+    assert.equal(verifySignature({ ...headers, 'x-shef-proto': '1' }, body, keyOf, ts), false)
+    assert.equal(verifySignature({ ...headers, 'x-shef-member': 'otherPortal' }, body, () => key, ts), false)
+    assert.equal(verifySignature({ ...headers, 'x-shef-domain': 'other.example.com' }, body, () => key, ts), false)
+    assert.equal(verifySignature(headers, body, () => null, ts), false)
+    assert.equal(verifySignature(headers, body, keyOf, ts + 301), false)
+    assert.equal(verifySignature(headers, body, keyOf, ts - 301), false)
+    assert.equal(verifySignature(headers, Buffer.concat([body, Buffer.from('\n')]), keyOf, ts), false)
+    assert.equal(verifySignature({ ...headers, 'x-shef-signature': 'я'.repeat(64) }, body, keyOf, ts), false)
   })
 }
 

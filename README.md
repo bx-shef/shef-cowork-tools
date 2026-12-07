@@ -43,11 +43,13 @@
 |---|---|
 | Коробочный модуль: методы, манифест, поля, ошибки | [docs/box-module.md](docs/box-module.md) |
 | Облачное приложение | [docs/cloud-app.md](docs/cloud-app.md) |
+| Панели облачного приложения (контракт v1) | [docs/panels.md](docs/panels.md) |
 | Включение администратором | [docs/enable.md](docs/enable.md) |
 | Правила инструментов | [docs/rules.md](docs/rules.md) |
 | Минимальный модуль с одним инструментом чтения | [examples/box-module-minimal](examples/box-module-minimal) |
 | Пример «импорт банковских выписок»: чтение, запись, удаление | [examples/client-bank](examples/client-bank) |
 | Проверка манифеста (Node) | [tools/manifest-check.mjs](tools/manifest-check.mjs) |
+| Проверка панелей (Node) | [tools/panels-check.mjs](tools/panels-check.mjs) |
 | История изменений | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Запуск примеров и проверок

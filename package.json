@@ -1,6 +1,6 @@
 {
   "name": "shef-cowork-tools",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Документация и примеры: как дать AI-агенту shef.cowork функции своего модуля Битрикс24",
   "license": "UNLICENSED",
   "type": "module",

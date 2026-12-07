@@ -56,3 +56,20 @@ test('панелей не больше трёх, по order', () => {
   assert.equal(r.errors.length, 1)
 })
 test('описание панели больше 32 КБ', () => assert.equal(run({ role: 'я'.repeat(1900), push: ['x'.repeat(1)], extra: 'y'.repeat(33000) }).panels.length, 0))
+
+test('input.args — до 1 КБ', () => {
+  const input = { type: 'input', tool: 'inbox_decide', arg: 'id', title: 'Отправить', args: { decision: 'x'.repeat(1100) } }
+  assert.equal(run({ widgets: [input] }).panels.length, 0)
+  assert.equal(run({ widgets: [{ ...input, args: { decision: 'approve' } }] }).panels.length, 1)
+})
+test('card.link — путь к данным', () => {
+  const card = { type: 'card', source: 'inbox_list', fields: [{ label: 'Срок', path: 'deadline' }] }
+  assert.equal(run({ widgets: [{ ...card, link: 'taskUrl' }] }).panels.length, 1)
+  assert.equal(run({ widgets: [{ ...card, link: 'https://x.example' }] }).panels.length, 0)
+})
+test('voice — объект с bool', () => {
+  assert.equal(run({ voice: 'yes' }).panels.length, 0)
+  assert.equal(run({ voice: { announce: 1 } }).panels.length, 0)
+  assert.equal(run({ voice: { announce: false } }).panels.length, 1)
+})
+test('role без невидимых символов', () => assert.equal(run({ role: 'роль\u202eтекст' }).panels.length, 0))

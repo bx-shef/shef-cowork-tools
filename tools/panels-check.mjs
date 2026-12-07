@@ -46,7 +46,7 @@ function checkWidget(w, tools) {
     if (!src) return `source "${String(w.source).slice(0, 50)}" не у этого приложения`
     if (src.kind !== 'read') return `source ${w.source} — только kind: read`
   }
-  const ea = checkArgs(w.args, 2048)
+  const ea = checkArgs(w.args, w.type === 'input' ? 1024 : 2048)
   if (ea) return ea
   const names = new Set(tools.keys())
   if (w.type === 'list') {
@@ -58,7 +58,8 @@ function checkWidget(w, tools) {
   }
   if (w.type === 'card') {
     if (!Array.isArray(w.fields) || w.fields.length < 1 || w.fields.length > 12) return 'fields — от 1 до 12'
-    for (const f of w.fields) if (!text(f?.label, 1, 40) || !path(f?.path) || (f.link !== undefined && !path(f.link))) return 'fields: label 1–40 и path'
+    for (const f of w.fields) if (!text(f?.label, 1, 40) || !path(f?.path)) return 'fields: label 1–40 и path'
+    if (w.link !== undefined && !path(w.link)) return 'link — путь к данным'
   }
   if (w.type === 'counter') {
     if (!path(w.value)) return 'value — путь к числу'
@@ -95,7 +96,8 @@ export function parsePanels(raw, manifestTools) {
     if (p.v !== 1) { fail('v — только 1'); continue }
     if (typeof p.id !== 'string' || !/^[a-z][a-z0-9_]{1,31}$/.test(p.id) || seen.has(p.id)) { fail('id — [a-z][a-z0-9_]{1,31}, уникальный'); continue }
     if (!text(p.title, 1, 40)) { fail('title — 1–40 знаков'); continue }
-    if (p.role !== undefined && !(typeof p.role === 'string' && Array.from(p.role).length <= 2000)) { fail('role — до 2000 знаков'); continue }
+    if (p.role !== undefined && !(typeof p.role === 'string' && dropInvisible(p.role) === p.role && Array.from(p.role).length <= 2000)) { fail('role — до 2000 знаков, без невидимых символов'); continue }
+    if (p.voice !== undefined && !(p.voice && typeof p.voice === 'object' && !Array.isArray(p.voice) && ['announce', 'commands'].every(k => p.voice[k] === undefined || typeof p.voice[k] === 'boolean'))) { fail('voice — {announce: bool, commands: bool}'); continue }
     if (size(p) > MAX_PANEL_BYTES) { fail('описание больше 32 КБ'); continue }
     const ptools = p.tools ?? []
     if (!Array.isArray(ptools) || ptools.length > 20) { fail('tools — до 20 инструментов'); continue }

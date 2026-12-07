@@ -1,0 +1,56 @@
+{
+  "app": {
+    "title": "Сервис задач",
+    "description": "Переносит задачи между порталами по правилам проектов; решения ждут утверждения во входящих."
+  },
+  "tools": [
+    {
+      "name": "inbox_list",
+      "title": "Входящие",
+      "description": "Записи входящих: что предлагается сделать, проект и ссылка на задачу. Не больше 50 записей.",
+      "kind": "read",
+      "input": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "inbox_decide",
+      "title": "Решение по записи",
+      "description": "Утверждает или отклоняет запись входящих; сотрудник должен иметь право менять задачу.",
+      "kind": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "maxLength": 64 },
+          "decision": { "type": "string", "enum": ["approve", "reject"] }
+        },
+        "required": ["id", "decision"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "panels": [
+    {
+      "v": 1,
+      "id": "inbox",
+      "title": "Входящие",
+      "icon": "inbox",
+      "role": "Помогаешь разбирать записи входящих: объясняешь, что предлагает запись.",
+      "tools": ["inbox_list"],
+      "widgets": [
+        {
+          "type": "list",
+          "source": "inbox_list",
+          "items": "items",
+          "item": { "id": "id", "title": "title", "subtitle": "projectTitle", "link": "taskUrl" },
+          "empty": "Новых записей нет",
+          "actions": [
+            { "id": "approve", "title": "Утвердить", "tool": "inbox_decide", "itemArg": "id", "args": { "decision": "approve" }, "style": "primary", "voice": "approve" },
+            { "id": "reject", "title": "Отклонить", "tool": "inbox_decide", "itemArg": "id", "args": { "decision": "reject" }, "style": "secondary", "voice": "reject" }
+          ]
+        }
+      ],
+      "push": ["inbox.new", "inbox.changed"],
+      "voice": { "announce": true, "commands": true },
+      "order": 10
+    }
+  ]
+}
